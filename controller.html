@@ -24,9 +24,13 @@ button,input{font:inherit}
 #needle{position:absolute;left:50%;top:50%;width:8px;height:44%;margin-left:-4px;margin-top:-44%;border-radius:4px;background:linear-gradient(#fff,#2ef2c2);transform-origin:50% 100%;box-shadow:0 0 14px #2ef2c2}
 #hub{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#9d8cff}
 #deg{font-size:30px;font-weight:800;margin-top:8px}
+#sub{color:#a9a3d8;font-size:14px}
+#dial{transition:width .2s}
+body.playing #dial{width:min(70vw,300px)}
 #fx{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:44px;font-weight:800;pointer-events:none;opacity:0}
 #fx.go{animation:fx .8s ease-out}
 @keyframes fx{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:translateY(-30px) scale(1)}}
+#hit[hidden]{display:none}
 #hit{flex:1;min-height:150px;border:0;border-radius:28px;font-size:64px;font-weight:900;letter-spacing:2px;color:#06101e;background:radial-gradient(circle at 50% 35%,#a8ffe9,#2ef2c2 55%,#12a98b);box-shadow:0 10px 0 #0b6e5c,0 0 40px #2ef2c266;touch-action:none}
 #hit.down{transform:translateY(8px);box-shadow:0 2px 0 #0b6e5c,0 0 60px #2ef2c2aa}
 #row{display:flex;gap:8px;flex-wrap:wrap}
@@ -38,7 +42,7 @@ button,input{font:inherit}
 
 <div id="join">
  <h1>Aurora Bounce</h1>
- <p>Enter the room name shown on the game screen, then tilt to aim and tap HIT.</p>
+ <p>Enter the room name shown on the game screen. Tilt the phone to set the launch angle; the ball bounces forward by itself.</p>
  <input id="room" placeholder="room name" autocapitalize="off" autocomplete="off">
  <button class="btn main" id="go">Connect</button>
  <p id="jmsg"></p>
@@ -46,15 +50,14 @@ button,input{font:inherit}
 
 <div id="play" hidden>
  <div id="top"><div id="st">Connecting…</div><div id="hud"></div></div>
- <div id="dialWrap"><div id="dial"><div id="needle"></div><div id="hub"></div></div><div id="deg">0°</div><div id="fx"></div></div>
+ <div id="dialWrap"><div id="dial"><div id="needle"></div><div id="hub"></div></div><div id="deg">0°</div><div id="sub">Launch angle</div><div id="fx"></div></div>
  <input id="slider" type="range" min="-60" max="60" step="1" value="0" hidden>
  <div class="small" id="sliderMsg" hidden>No motion sensor found. Use the slider to aim.</div>
- <button id="hit">HIT</button>
+ <button id="hit">START</button>
  <div id="row">
   <button class="btn" id="cal">Set neutral</button>
   <button class="btn" id="mode">Hold: upright</button>
   <button class="btn" id="flip">Flip direction</button>
-  <button class="btn" id="swing">Swing to hit: off</button>
  </div>
 </div>
 
@@ -66,12 +69,12 @@ const lset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let room=(new URLSearchParams(location.search).get('room')||ls('ab-room','')).toLowerCase().replace(/[^a-z0-9]/g,'');
 $('room').value=room;
-let mode=ls('ab-mode','up'),flip=+ls('ab-flip',0),swing=+ls('ab-swing',0);
+let mode=ls('ab-mode','up'),flip=+ls('ab-flip',0),gst='title';
 const neutral={up:+ls('ab-nu',0),flat:+ls('ab-nf',0)};
-let raw=0,ang=0,gotSensor=false,lastHit=0,peer=null,conn=null,rt=0,slideMode=false;
+let launchE=45,raw=0,ang=0,gotSensor=false,lastHit=0,peer=null,conn=null,rt=0,slideMode=false;
 const wrap=d=>((d+540)%360)-180;
 const setSt=t=>{$('st').textContent=t};
-function labels(){$('mode').textContent='Hold: '+(mode==='up'?'upright':'flat');$('swing').textContent='Swing to hit: '+(swing?'on':'off');$('flip').style.borderColor=flip?'#2ef2c2':''}
+function labels(){$('mode').textContent='Hold: '+(mode==='up'?'upright':'flat');$('flip').style.borderColor=flip?'#2ef2c2':''}
 labels();
 
 function tx(m){if(conn&&conn.open)try{conn.send(JSON.stringify(m))}catch(e){}}
@@ -80,29 +83,27 @@ function doHit(){lastHit=performance.now();tx({t:'hit'});if(navigator.vibrate)na
 function onMotion(e){const g=e.accelerationIncludingGravity;if(!g||g.x==null||g.y==null||g.z==null)return;gotSensor=true;
  const s=isIOS?-1:1,ax=g.x*s,ay=g.y*s,az=g.z*s;
  raw=Math.atan2(-ax,mode==='up'?ay:az)*180/Math.PI;
- if(swing){const a=e.acceleration,has=a&&a.x!=null,j=has?Math.hypot(a.x,a.y,a.z):Math.abs(Math.hypot(ax,ay,az)-9.81);
-  if(j>(has?14:18)&&performance.now()-lastHit>450)doHit()}}
+}
 
 setInterval(()=>{
  if(!slideMode){const rel=wrap(raw-neutral[mode])*(flip?-1:1);ang+=(rel-ang)*.4}
- const a=Math.max(-60,Math.min(60,ang));$('needle').style.transform='rotate('+a+'deg)';$('deg').textContent=Math.round(ang)+'°';
+ const a=90-launchE;$('needle').style.transform='rotate('+a+'deg)';$('deg').textContent=launchE+'°';
  tx({t:'an',v:+ang.toFixed(1)})},33);
 
 $('cal').onclick=()=>{neutral[mode]=raw;lset(mode==='up'?'ab-nu':'ab-nf',raw);$('slider').value=0;if(slideMode)ang=0;tx({t:'cal'});if(navigator.vibrate)navigator.vibrate(30)};
 $('mode').onclick=()=>{mode=mode==='up'?'flat':'up';lset('ab-mode',mode);labels()};
 $('flip').onclick=()=>{flip=flip?0:1;lset('ab-flip',flip);labels()};
-$('swing').onclick=()=>{swing=swing?0:1;lset('ab-swing',swing);labels()};
 $('slider').oninput=e=>{slideMode=true;ang=+e.target.value};
 const hit=$('hit');
 hit.addEventListener('pointerdown',e=>{e.preventDefault();hit.classList.add('down');doHit()});
 ['pointerup','pointercancel','pointerleave'].forEach(k=>hit.addEventListener(k,()=>hit.classList.remove('down')));
 addEventListener('contextmenu',e=>e.preventDefault());
 
-const FXT={perfect:['Perfect!',45],good:['Good',170],off:['Early',270],gem:['',185],life:['+1 life',140],wall:['Crash',350],miss:['Missed',270],level:['Level up!',170],over:['Run over',350],start:['Go!',170]};
+const FXT={gem:['',185],hop:['',170],life:['+1 life',140],wall:['Crash',350],miss:['Missed',270],level:['Level up!',170],over:['Run over',350],start:['Go!',170]};
 function showFx(k){const f=FXT[k];if(!f||!f[0])return;const el=$('fx');el.textContent=f[0];el.style.color='hsl('+f[1]+',100%,75%)';el.classList.remove('go');void el.offsetWidth;el.classList.add('go')}
-function buzz(k){if(!navigator.vibrate)return;const p={perfect:30,gem:12,life:[20,30,20],wall:[90,40,140],miss:[60,30,60],level:[20,30,20,30,40],over:[200]}[k];if(p)navigator.vibrate(p)}
+function buzz(k){if(!navigator.vibrate)return;const p={hop:8,gem:12,life:[20,30,20],wall:[90,40,140],miss:[60,30,60],level:[20,30,20,30,40],over:[200]}[k];if(p)navigator.vibrate(p)}
 function fromGame(m){if(m.t==='fx'){showFx(m.k);buzz(m.k)}
- else if(m.t==='st'){$('hud').textContent='★ '+m.s+'   ♥ '+Math.max(0,m.l)+'   Lv '+m.lv}}
+ else if(m.t==='st'){$('hud').textContent='★ '+m.s+'   ♥ '+Math.max(0,m.l)+'   Lv '+m.lv;if(m.e!=null)launchE=m.e;gst=m.st;const idle=gst==='title'||gst==='over';$('hit').hidden=!idle;document.body.classList.toggle('playing',!idle)}}
 
 function connectPeer(){
  if(typeof Peer==='undefined'){setSt('This needs internet (PeerJS) to connect.');return}
