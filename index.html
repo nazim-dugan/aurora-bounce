@@ -28,15 +28,17 @@ button:active{background:#3a2c8a}
  <button id="cto">Open room</button>
  <div class="small" id="ctt" style="margin-top:8px">Pick a room name and open it, then open the link below on the phone.</div>
  <code id="ctu"></code>
- <div class="small" style="margin-top:8px">Keep bounce-controller.html in the same folder as this file. Without a phone: move the mouse up and down (or use ↑/↓) to set the launch angle, click or press Space to start.</div>
+ <div class="small" style="margin-top:8px">Keep bounce-controller.html in the same folder as this file. Without a phone: move the mouse up and down (or use ↑/↓) to set the launch angle, click or press Space to hit.</div>
 </div>
 
 <div class="panel" id="pst" hidden>
  <h3>Settings</h3>
  <label>Tilt sensitivity <input type="range" id="sGain" min="0.6" max="2.5" step="0.05"></label>
  <label>Aim guide <select id="sGuide"><option value="0">Off</option><option value="1">Arc only</option><option value="2">Arc + crash warning</option></select></label>
+ <label>Hitting <select id="sHit"><option value="0">Swing the phone</option><option value="1">Automatic (practice)</option></select></label>
+ <label>Swing timing window <select id="sWin"><option value="0.55">Easy</option><option value="0.4">Normal</option><option value="0.25">Hard</option></select></label>
  <label>Lives <select id="sLives"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select></label>
-  <div class="small">Sensitivity: how much the launch angle changes per degree of phone tilt. Lives apply from the next new game.</div>
+  <div class="small">Sensitivity: how much the launch angle changes per degree of phone tilt. Swing timing window: how long before the ball lands a swing still counts. Hitting and Lives apply from the next new game.</div>
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -50,7 +52,7 @@ let SC=1,OX=0,OY=0,DPR=1;
 function resize(){DPR=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*DPR;cv.height=innerHeight*DPR;SC=Math.min(innerWidth/VW,innerHeight/VH);OX=(innerWidth-VW*SC)/2;OY=(innerHeight-VH*SC)/2}
 addEventListener('resize',resize);resize();
 
-const SET={gain:1.3,guide:1,lives:3,snd:1};
+const SET={gain:1.3,guide:1,lives:3,snd:1,hit:0,win:.4};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('ab2-set')||'{}'))}catch(e){}
 const saveSet=()=>{try{localStorage.setItem('ab2-set',JSON.stringify(SET))}catch(e){}};
 let BEST=0;try{BEST=+localStorage.getItem('ab2-best')||0}catch(e){}
@@ -66,6 +68,7 @@ function noise(d,v=.4,fq=900){if(!AC||!SET.snd)return;const n=AC.sampleRate*d|0,
  for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
  f.type='lowpass';f.frequency.value=fq;g.gain.value=v;s.buffer=buf;s.connect(f);f.connect(g);g.connect(master);s.start()}
 const snd={
+ miss(){tone(320,.5,'sine',.3,.4)},
  hop(e){tone(300+(e-15)*6,.16,'triangle',.3,1.8)},
  gem(c){tone(600+Math.min(c,9)*80,.25,'sine',.28,1.6)},
  wall(){noise(.55,.55,600);tone(120,.45,'sawtooth',.3,.35)},
@@ -75,7 +78,7 @@ const snd={
 /* ---------- state ---------- */
 const TYPES={gem:{r:26,val:10,hue:185},star:{r:24,val:25,hue:42},orb:{r:32,val:50,hue:320},life:{r:26,val:0,hue:140}};
 const S={state:'title',t:0,stateT:0,camX:-CAM_OFF,score:0,pts:0,dist:0,lives:3,maxLives:3,level:1,combo:0,newBest:false,
- ball:{x:0,y:GROUND-R,vx:0,vy:0},elev:45,tgt:45,inv:0,squash:0,shake:0,flash:0,nextGen:900,
+ ball:{x:0,y:GROUND-R,vx:0,vy:0},elev:45,tgt:45,inv:0,free:1,wait:-1,queued:null,winOpen:false,ttg:99,squash:0,shake:0,flash:0,nextGen:900,
  walls:[],targets:[],trail:[],parts:[],rings:[],pops:[],chain:[]};
 const keys={u:0,d:0};
 
@@ -95,11 +98,11 @@ function addGems(gx){const e=rnd(25,70)*Math.PI/180,vx=V0*Math.cos(e),vy=V0*Math
  fr.forEach((f,i)=>{const t=T*f,x=gx+vx*t,y=GROUND-R-(vy*t-.5*G*t*t);if(y<50||hitsRect(x,y,0,50))return;
   let type='gem';if(i===special){const q=Math.random();type=q>.97&&S.lives<S.maxLives?'life':q>.7?'orb':q>.35?'star':'gem'}
   const d=TYPES[type];S.targets.push({type,x,y,y0:y,r:d.r,val:d.val,hue:d.hue,ph:rnd(0,6.28),amp:type==='orb'?rnd(30,60):0,t:0})})}
-function genWorld(to){while(S.nextGen<to){const x=S.nextGen,lvl=1+Math.floor(x/LVL_LEN);addObstacle(x,lvl);addGems(x+rnd(120,300));S.nextGen=x+Math.max(460,rnd(680,880)-lvl*45)}}
+function genWorld(to){while(S.nextGen<to){const x=S.nextGen,lvl=1+Math.floor(x/LVL_LEN);if(Math.random()<Math.min(.7,.35+lvl*.07))addObstacle(x,lvl);addGems(x+rnd(120,300));S.nextGen=x+Math.max(520,rnd(700,900)-lvl*40)}}
 
 function startGame(){audioInit();S.score=S.pts=S.dist=0;S.maxLives=S.lives=SET.lives;S.level=1;S.combo=0;S.newBest=false;S.inv=0;
  S.walls=[];S.targets=[];S.chain=[];S.trail=[];S.parts.length=0;S.rings.length=0;S.pops.length=0;
- S.ball={x:0,y:GROUND-R,vx:0,vy:60};S.camX=-CAM_OFF;S.nextGen=900;
+ S.ball={x:0,y:GROUND-R,vx:0,vy:60};S.camX=-CAM_OFF;S.free=1;S.wait=-1;S.queued=null;S.winOpen=false;S.nextGen=900;
  // a first gem arc on the runway
  addGems(250);genWorld(S.camX+VW+1200);S.state='run';S.stateT=0;fx('start')}
 
@@ -122,15 +125,27 @@ function wallAt(x,y){for(const w of S.walls){if(x<w.x-R||x>w.x+w.w+R)continue;co
  if(dx*dx+dy*dy<(R*.85)*(R*.85))return w}return null}
 
 /* ---------- game flow ---------- */
-function autoHit(){const b=S.ball,e=S.elev*Math.PI/180;
- b.y=GROUND-R;b.vx=V0*Math.cos(e);b.vy=-V0*Math.sin(e);S.combo=0;S.chain=[];S.squash=1;
- ring(b.x,GROUND,170,120,.5);burst(b.x,GROUND,170,16,380,-Math.PI/2+(Math.PI/2-e)*.6,1.6);snd.hop(S.elev);fx('hop')}
+const quality=ttg=>Math.abs(ttg)<.12?'perfect':'good';
+function launchBall(elev,q){const b=S.ball,e=elev*Math.PI/180;
+ b.y=GROUND-R;b.vx=V0*Math.cos(e);b.vy=-V0*Math.sin(e);S.combo=0;S.chain=[];S.squash=1;S.wait=-1;S.queued=null;S.winOpen=false;S.elev=elev;
+ const hue=q==='perfect'?45:170;ring(b.x,GROUND,hue,q==='perfect'?170:120,.5);burst(b.x,GROUND,hue,q==='perfect'?30:16,380,-Math.PI/2+(Math.PI/2-e)*.6,1.6);snd.hop(elev);
+ if(q==='perfect'){S.pts+=10;pop(b.x,GROUND-100,'Perfect +10',45,40);S.shake=Math.max(S.shake,4);fx('perfect')}
+ else if(q==='good'){pop(b.x,GROUND-100,'Good',170,34);fx('good')}
+ else fx('hop')}
+function swing(e){
+ if(S.state==='title'||S.state==='over'){tryStart();return}
+ if(S.state!=='run')return;const b=S.ball;
+ if(S.wait>=0){launchBall(e,quality(S.wait));return}
+ if(S.queued)return;
+ if(b.vy>0){const d=GROUND-R-b.y,ttg=(-b.vy+Math.sqrt(b.vy*b.vy+2*G*d))/G;if(ttg<=SET.win){S.queued={e,ttg};return}}
+ pop(b.x,b.y-40,'Too early',270,30,.8)}
 function tryStart(){audioInit();if(S.state==='title'||(S.state==='over'&&S.stateT>.8))startGame()}
-function loseLife(){const b=S.ball;S.lives--;S.state='dead';S.stateT=0;S.combo=0;S.chain=[];
- burst(b.x,b.y,350,40,520);ring(b.x,b.y,350,200,.7);S.shake=28;S.flash=1;snd.wall();pop(b.x,b.y-50,'Crash',350,52);fx('wall')}
+function loseLife(kind){const b=S.ball;S.lives--;S.state='dead';S.stateT=0;S.combo=0;S.chain=[];S.wait=-1;S.queued=null;
+ if(kind==='miss'){burst(b.x,GROUND,270,24,300);ring(b.x,GROUND,270,140,.6);snd.miss();pop(b.x,GROUND-80,'Missed',270,48);fx('miss')}
+ else{burst(b.x,b.y,350,40,520);ring(b.x,b.y,350,200,.7);S.shake=28;S.flash=1;snd.wall();pop(b.x,b.y-50,'Crash',350,52);fx('wall')}}
 function respawn(){const b=S.ball;S.walls=S.walls.filter(w=>w.x+w.w<b.x-250||w.x>b.x+RMAX+200);
 
- b.y=GROUND-R;b.vx=0;b.vy=60;S.inv=1.6;S.state='run';S.stateT=0;S.trail=[]}
+ b.y=GROUND-R;b.vx=0;b.vy=60;S.free=1;S.wait=-1;S.queued=null;S.winOpen=false;S.inv=1.6;S.state='run';S.stateT=0;S.trail=[]}
 function collect(t){S.combo++;const mult=S.combo;
  if(t.type==='life'){S.lives=Math.min(S.maxLives,S.lives+1);snd.life();pop(t.x,t.y-40,'+1 life',140,40);fx('life')}
  else{const pts=t.val*mult;S.pts+=pts;snd.gem(S.combo);pop(t.x,t.y-36,'+'+pts+(mult>1?'  ×'+mult:''),t.hue,36+Math.min(mult,6)*3);fx('gem')}
@@ -144,12 +159,15 @@ function update(dt){S.t+=dt;S.stateT+=dt;
  for(const t of S.targets)if(t.amp)t.y=t.y0+Math.sin(S.t*1.6+t.ph)*t.amp;
  const b=S.ball;
  if(S.state==='run'){
-  const n=Math.ceil(dt/(1/120)),h=dt/n;
+  if(S.wait>=0){S.wait+=dt;if(S.wait>.22)loseLife('miss')}
+  const n=S.wait>=0?0:Math.ceil(dt/(1/120)),h=dt/Math.max(1,n);
   for(let i=0;i<n&&S.state==='run';i++){stepO(b,h);
-   if(b.vy>0&&b.y>=GROUND-R)autoHit();
+   if(b.vy>0&&b.y>=GROUND-R){if(S.free||SET.hit){S.free=0;launchBall(S.elev,'free')}else if(S.queued)launchBall(S.queued.e,quality(S.queued.ttg));else{b.y=GROUND-R;b.vy=0;b.vx=0;S.wait=0;S.squash=.5;break}}
    if(S.inv<=0&&wallAt(b.x,b.y)){loseLife();break}
    for(let k=S.targets.length-1;k>=0;k--){const t=S.targets[k];if(Math.abs(t.x-b.x)<R+t.r&&Math.hypot(t.x-b.x,t.y-b.y)<R+t.r*.9){S.targets.splice(k,1);collect(t)}}}
   if(S.state==='run'){S.trail.push({x:b.x,y:b.y});if(S.trail.length>22)S.trail.shift();
+   if(S.wait<0&&b.vy>0&&!SET.hit){const d=GROUND-R-b.y;S.ttg=(-b.vy+Math.sqrt(b.vy*b.vy+2*G*d))/G}else S.ttg=S.wait>=0?0:99;
+   if(S.ttg<=SET.win&&!S.winOpen&&!S.free&&!SET.hit){S.winOpen=true;fx('window')}
    S.dist=Math.max(S.dist,b.x/100);const lv=1+Math.floor(b.x/LVL_LEN);
    if(lv>S.level){S.level=lv;snd.level();fx('level');pop(b.x+300,300,'Level '+lv,170,72,1.8);S.flash=.4}
    S.score=Math.floor(S.dist)+S.pts}}
@@ -221,6 +239,11 @@ function drawPreview(){if(!SET.guide||S.state!=='run')return;const b=S.ball,h=1/
  if(hit){const q=.6+.4*Math.sin(S.t*10);glow(hit.x,hit.y,40,350,q);ctx.strokeStyle=`rgba(255,100,130,${q})`;ctx.lineWidth=4;ctx.beginPath();
   ctx.moveTo(hit.x-12,hit.y-12);ctx.lineTo(hit.x+12,hit.y+12);ctx.moveTo(hit.x+12,hit.y-12);ctx.lineTo(hit.x-12,hit.y+12);ctx.stroke()}
  ctx.restore()}
+function drawTiming(){if(S.state!=='run'||SET.hit||S.free||S.ttg>SET.win*1.7)return;const b=S.ball,tt=Math.max(0,S.ttg),lx=S.wait>=0?b.x:b.x+b.vx*tt,k=clamp(tt/SET.win,0,1.7),inWin=S.ttg<=SET.win;
+ ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineWidth=5;
+ ctx.strokeStyle=S.queued?'rgba(255,210,74,.9)':inWin?'rgba(46,242,194,.9)':'rgba(157,140,255,.6)';ctx.beginPath();ctx.arc(lx,GROUND-R,30+k*80,0,6.283);ctx.stroke();
+ ctx.strokeStyle='rgba(255,210,74,.55)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(lx,GROUND-R,30+(.12/SET.win)*80,0,6.283);ctx.stroke();
+ glow(lx,GROUND-4,70,inWin?170:270,.4);ctx.restore()}
 function drawChain(){if(S.chain.length<2)return;ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
  for(let i=1;i<S.chain.length;i++){const a=S.chain[i-1],b=S.chain[i],al=Math.min(a.life,b.life);ctx.strokeStyle=`hsla(${b.h},100%,75%,${al*.6})`;ctx.lineWidth=4+al*4;
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo((a.x+b.x)/2+rnd(-14,14),(a.y+b.y)/2+rnd(-14,14));ctx.lineTo(b.x,b.y);ctx.stroke()}ctx.restore()}
@@ -254,6 +277,7 @@ function drawHUD(){ctx.textBaseline='middle';ctx.textAlign='left';
  ctx.font=`700 22px ${FONT}`;ctx.fillStyle='#cfd6ff';ctx.fillText(Math.floor(S.dist)+' m   ·   Level '+S.level,30,152);
  ctx.fillStyle='rgba(207,214,255,.7)';ctx.font=`600 20px ${FONT}`;ctx.fillText('Best '+BEST,30,182);
  if(S.state==='run'&&S.combo>=2){ctx.textAlign='center';ctx.font=`800 ${44+Math.min(S.combo,8)*4}px ${FONT}`;ctx.fillStyle=`hsl(${(45+S.combo*50)%360},100%,72%)`;ctx.strokeStyle='rgba(10,5,40,.7)';ctx.lineWidth=7;ctx.strokeText('×'+S.combo+' chain',VW/2,70);ctx.fillText('×'+S.combo+' chain',VW/2,70)}
+ if(S.state==='run'&&!SET.hit&&!S.free&&S.ttg<=SET.win&&!S.queued){ctx.textAlign='center';ctx.globalAlpha=.7+.3*Math.sin(S.t*18);ctx.font=`800 46px ${FONT}`;ctx.lineWidth=7;ctx.strokeStyle='rgba(10,5,40,.7)';ctx.strokeText('Swing up!',VW/2,250);ctx.fillStyle='#7dffd9';ctx.fillText('Swing up!',VW/2,250);ctx.globalAlpha=1}
  if(S.state!=='title')drawGauge()}
 function gradText(s,x,y,size){ctx.font=`800 ${size}px ${FONT}`;ctx.textAlign='center';const w=ctx.measureText(s).width,g=ctx.createLinearGradient(x-w/2,0,x+w/2,0);
  g.addColorStop(0,'#2ef2c2');g.addColorStop(.5,'#9d8cff');g.addColorStop(1,'#ff7ab6');ctx.lineWidth=10;ctx.lineJoin='round';ctx.strokeStyle='rgba(10,5,40,.6)';ctx.strokeText(s,x,y);ctx.fillStyle=g;ctx.fillText(s,x,y)}
@@ -262,17 +286,17 @@ const phoneCount=()=>CTP.conns.filter(k=>k.c.open).length;
 function drawOverlay(){
  if(S.state==='title'||S.state==='over'){ctx.fillStyle='rgba(8,4,30,.66)';ctx.fillRect(-2000,-2000,VW+4000,VH+4000);ctx.textBaseline='middle'}
  if(S.state==='title'){gradText('Aurora Bounce',VW/2,190,96);
-  line('The ball bounces forward on its own.',300);line('Tilt your phone to set the angle of every launch.',344);
+  line('Hold the phone at the angle you want.',300);line('Swing it up sharply as the ball lands to hit it forward.',344);
   line('Gems add points. Red slabs cost a life.',388,28,'#ff9db1');
-  ctx.globalAlpha=.6+.4*Math.sin(S.t*4);line('Press Start, Space or click',500,36,'#e8fff8');ctx.globalAlpha=1;
+  ctx.globalAlpha=.6+.4*Math.sin(S.t*4);line('Swing the phone, or press Start / Space / click',500,34,'#e8fff8');ctx.globalAlpha=1;
   line(phoneCount()?'📱 Phone connected':'Open 📱 Phone (top right) to connect your controller',560,24,phoneCount()?'#7dffd9':'#a9a3d8')}
  if(S.state==='over'){gradText('Run over',VW/2,230,92);line(Math.floor(S.dist)+' m  ·  Score '+S.score,340,52,'#fff');
   if(S.newBest)line('New best!',410,40,'#ffd24a');else line('Best '+BEST,410,34);
-  ctx.globalAlpha=S.stateT>.8?.6+.4*Math.sin(S.t*4):.25;line('Press Start, Space or click to play again',510,34,'#e8fff8');ctx.globalAlpha=1}}
+  ctx.globalAlpha=S.stateT>.8?.6+.4*Math.sin(S.t*4):.25;line('Swing the phone, or press Space / click to play again',510,32,'#e8fff8');ctx.globalAlpha=1}}
 function draw(){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';drawBackdrop();
  const sh=S.shake,jx=sh?rnd(-sh,sh):0,jy=sh?rnd(-sh,sh):0;
  ctx.setTransform(DPR*SC,0,0,DPR*SC,DPR*(OX+jx*SC),DPR*(OY+jy*SC));
- ctx.save();ctx.translate(-S.camX,0);drawGround();drawWalls();drawTargets();drawPreview();drawChain();drawBall();drawFx();ctx.restore();
+ ctx.save();ctx.translate(-S.camX,0);drawGround();drawWalls();drawTargets();drawPreview();drawTiming();drawChain();drawBall();drawFx();ctx.restore();
  drawHUD();drawOverlay();
  if(S.flash>0){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle=`rgba(255,80,110,${S.flash*.3})`;ctx.fillRect(0,0,innerWidth,innerHeight)}}
 
@@ -283,10 +307,10 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);dr
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
  if(e.key==='ArrowUp'||e.key==='ArrowLeft'||e.key==='w'||e.key==='a')keys.u=1;
  else if(e.key==='ArrowDown'||e.key==='ArrowRight'||e.key==='s'||e.key==='d')keys.d=1;
- else if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)tryStart()}});
+ else if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)swing(S.tgt)}});
 addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='ArrowLeft'||e.key==='w'||e.key==='a')keys.u=0;if(e.key==='ArrowDown'||e.key==='ArrowRight'||e.key==='s'||e.key==='d')keys.d=0});
 const aimFromY=y=>{if(phoneCount())return;S.tgt=clamp(EMAX-(y/innerHeight)*(EMAX-EMIN),EMIN,EMAX)};
-cv.addEventListener('pointerdown',e=>{audioInit();aimFromY(e.clientY);tryStart()});
+cv.addEventListener('pointerdown',e=>{audioInit();aimFromY(e.clientY);swing(S.tgt)});
 cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)aimFromY(e.clientY)});
 
 /* ---------- phone link (same PeerJS room pattern as the bowling game) ---------- */
@@ -300,7 +324,7 @@ function ctlClose(){try{CTP.conns.forEach(k=>k.c.close());CTP.peer&&CTP.peer.des
 function fromPhone(m){
  if(m.t==='hi'){lastSt='';refreshStat();return}
  if(m.t==='an'){S.tgt=clamp(45-(+m.v||0)*SET.gain*.5,EMIN,EMAX);return}
- if(m.t==='hit'){tryStart();return}
+ if(m.t==='hit'){swing(m.a!=null?clamp(45-(+m.a||0)*SET.gain*.5,EMIN,EMAX):S.tgt);return}
  if(m.t==='cal'){S.tgt=45}}
 function ctlOpen(){audioInit();
  if(typeof Peer==='undefined'){ctlStat('This needs internet and the PeerJS library, which is not available here.');return}
@@ -322,6 +346,7 @@ const toggle=(a,b)=>{a.hidden=!a.hidden;if(!a.hidden)b.hidden=true};
 $('bph').onclick=()=>toggle($('pph'),$('pst'));$('bst').onclick=()=>toggle($('pst'),$('pph'));$('bnew').onclick=()=>{$('bnew').blur();startGame()};
 const sndBtn=()=>{$('bsn').textContent=SET.snd?'🔊':'🔇'};
 $('bsn').onclick=()=>{audioInit();SET.snd=SET.snd?0:1;saveSet();if(master)master.gain.value=SET.snd?.5:0;sndBtn();if(SET.snd)snd.gem(1)};sndBtn();
+$('sHit').value=String(SET.hit);$('sWin').value=String(SET.win);$('sHit').onchange=e=>{SET.hit=+e.target.value;saveSet()};$('sWin').onchange=e=>{SET.win=parseFloat(e.target.value);saveSet()};
 $('sGain').value=SET.gain;$('sGuide').value=String(SET.guide);$('sLives').value=String(SET.lives);
 $('sGain').oninput=e=>{SET.gain=+e.target.value;saveSet()};
 $('sGuide').onchange=e=>{SET.guide=+e.target.value;saveSet()};
