@@ -43,7 +43,7 @@ button:active{background:#3a2c8a}
 <script>
 const $=id=>document.getElementById(id);
 const cv=$('c'),ctx=cv.getContext('2d');
-const VW=1280,VH=720,GROUND=650,R=20,G=325,V0=575,CAM_OFF=380,EMIN=15,EMAX=75,LVL_LEN=6000;
+const VW=1500,VH=720,GROUND=650,R=20,G=325,V0=575,CAM_OFF=260,EMIN=15,EMAX=75,LVL_LEN=6000,RMAX=V0*V0/G,RMIN=RMAX*Math.sin(2*EMIN*Math.PI/180);
 const FONT='ui-rounded,"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,rnd=(a,b)=>a+Math.random()*(b-a);
 let SC=1,OX=0,OY=0,DPR=1;
@@ -128,7 +128,7 @@ function autoHit(){const b=S.ball,e=S.elev*Math.PI/180;
 function tryStart(){audioInit();if(S.state==='title'||(S.state==='over'&&S.stateT>.8))startGame()}
 function loseLife(){const b=S.ball;S.lives--;S.state='dead';S.stateT=0;S.combo=0;S.chain=[];
  burst(b.x,b.y,350,40,520);ring(b.x,b.y,350,200,.7);S.shake=28;S.flash=1;snd.wall();pop(b.x,b.y-50,'Crash',350,52);fx('wall')}
-function respawn(){const b=S.ball;S.walls=S.walls.filter(w=>w.x+w.w<b.x-250||w.x>b.x+700);
+function respawn(){const b=S.ball;S.walls=S.walls.filter(w=>w.x+w.w<b.x-250||w.x>b.x+RMAX+200);
 
  b.y=GROUND-R;b.vx=0;b.vy=60;S.inv=1.6;S.state='run';S.stateT=0;S.trail=[]}
 function collect(t){S.combo++;const mult=S.combo;
@@ -155,7 +155,7 @@ function update(dt){S.t+=dt;S.stateT+=dt;
    S.score=Math.floor(S.dist)+S.pts}}
  else if(S.trail.length)S.trail.shift();
  if(S.state==='dead'&&S.stateT>1){if(S.lives<=0){S.state='over';S.stateT=0;S.newBest=S.score>BEST&&S.score>0;if(S.newBest){BEST=S.score;try{localStorage.setItem('ab2-best',BEST)}catch(e){}}fx('over')}else respawn()}
- if(S.state!=='dead'&&S.state!=='over'&&S.state!=='title'){const tx=b.x-CAM_OFF;S.camX+=(tx-S.camX)*(1-Math.exp(-9*dt))}
+ if(S.state!=='dead'&&S.state!=='over'&&S.state!=='title'){const tx=b.x-CAM_OFF;S.camX+=(tx-S.camX)*(1-Math.exp(-12*dt))}
  if(S.state!=='title'){genWorld(S.camX+VW+1400);S.walls=S.walls.filter(w=>w.x+w.w>S.camX-300);S.targets=S.targets.filter(t=>t.x>S.camX-300)}
  for(let i=S.parts.length-1;i>=0;i--){const p=S.parts[i];p.life-=dt;if(p.life<=0){S.parts.splice(i,1);continue}p.vy+=420*dt;p.x+=p.vx*dt;p.y+=p.vy*dt}
  for(let i=S.rings.length-1;i>=0;i--){S.rings[i].life-=dt;if(S.rings[i].life<=0)S.rings.splice(i,1)}
@@ -191,7 +191,7 @@ function drawWalls(){const pat=ctx.createPattern(stripe,'repeat');
   const n=Math.max(1,Math.round(Math.max(w.w,w.h)/90)),horiz=w.w>w.h;
   for(let i=0;i<n;i++){const f=(i+.5)/n;glow(horiz?w.x+w.w*f:w.x+w.w/2,horiz?w.y+w.h/2:w.y+w.h*f,Math.min(w.w,w.h)*2.6+30,350,.3*pulse)}
   ctx.globalCompositeOperation='source-over';
-  ctx.beginPath();ctx.roundRect(w.x,w.y,w.w,w.h,8);ctx.fillStyle=pat;ctx.fill();
+  const ext=w.y0===0?600:0;ctx.beginPath();ctx.roundRect(w.x,w.y-ext,w.w,w.h+ext,8);ctx.fillStyle=pat;ctx.fill();
   ctx.strokeStyle=`rgba(255,100,130,${.6+.4*pulse})`;ctx.lineWidth=3;ctx.stroke();
   ctx.restore()}}
 function starPath(r){ctx.beginPath();for(let i=0;i<10;i++){const rr=i%2?r*.46:r,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath()}
@@ -215,6 +215,7 @@ function drawPreview(){if(!SET.guide||S.state!=='run')return;const b=S.ball,h=1/
  const lx=o.x,a=S.elev*Math.PI/180,p={x:lx,y:GROUND-R,vx:V0*Math.cos(a),vy:-V0*Math.sin(a)},pts=[];let hit=null;k=0;
  while(k++<400){stepO(p,h);if(SET.guide===2&&wallAt(p.x,p.y)){hit={x:p.x,y:p.y};break}if(k%3===0)pts.push(p.x,p.y);if(p.vy>0&&p.y>=GROUND-R)break}
  ctx.save();ctx.globalCompositeOperation='lighter';const n=pts.length/2;
+ ctx.fillStyle='rgba(46,242,194,.22)';ctx.fillRect(lx+RMIN,GROUND-8,RMAX-RMIN,8);
  glow(lx,GROUND-4,46+6*Math.sin(S.t*6),170,.55);
  for(let i=0;i<n;i++)glow(pts[2*i],pts[2*i+1],7,170,.6*(1-i/n*.6));
  if(hit){const q=.6+.4*Math.sin(S.t*10);glow(hit.x,hit.y,40,350,q);ctx.strokeStyle=`rgba(255,100,130,${q})`;ctx.lineWidth=4;ctx.beginPath();
@@ -259,7 +260,7 @@ function gradText(s,x,y,size){ctx.font=`800 ${size}px ${FONT}`;ctx.textAlign='ce
 function line(s,y,size=30,col='#cfd6ff'){ctx.font=`600 ${size}px ${FONT}`;ctx.textAlign='center';ctx.fillStyle=col;ctx.fillText(s,VW/2,y)}
 const phoneCount=()=>CTP.conns.filter(k=>k.c.open).length;
 function drawOverlay(){
- if(S.state==='title'||S.state==='over'){ctx.fillStyle='rgba(8,4,30,.66)';ctx.fillRect(0,0,VW,VH);ctx.textBaseline='middle'}
+ if(S.state==='title'||S.state==='over'){ctx.fillStyle='rgba(8,4,30,.66)';ctx.fillRect(-2000,-2000,VW+4000,VH+4000);ctx.textBaseline='middle'}
  if(S.state==='title'){gradText('Aurora Bounce',VW/2,190,96);
   line('The ball bounces forward on its own.',300);line('Tilt your phone to set the angle of every launch.',344);
   line('Gems add points. Red slabs cost a life.',388,28,'#ff9db1');
@@ -271,9 +272,8 @@ function drawOverlay(){
 function draw(){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';drawBackdrop();
  const sh=S.shake,jx=sh?rnd(-sh,sh):0,jy=sh?rnd(-sh,sh):0;
  ctx.setTransform(DPR*SC,0,0,DPR*SC,DPR*(OX+jx*SC),DPR*(OY+jy*SC));
- ctx.save();ctx.beginPath();ctx.rect(0,0,VW,VH);ctx.clip();
  ctx.save();ctx.translate(-S.camX,0);drawGround();drawWalls();drawTargets();drawPreview();drawChain();drawBall();drawFx();ctx.restore();
- drawHUD();drawOverlay();ctx.restore();
+ drawHUD();drawOverlay();
  if(S.flash>0){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle=`rgba(255,80,110,${S.flash*.3})`;ctx.fillRect(0,0,innerWidth,innerHeight)}}
 
 let last=performance.now();
