@@ -76,7 +76,7 @@ const snd={
  life(){[660,880,1320].forEach((f,i)=>tone(f,.2,'sine',.25,1,i*.07))}};
 
 /* ---------- state ---------- */
-const TYPES={gem:{r:26,val:10,hue:185},star:{r:24,val:25,hue:42},orb:{r:32,val:50,hue:320},life:{r:26,val:0,hue:140}};
+const TYPES={gem:{r:26,val:10,hue:185},star:{r:24,val:25,hue:42},orb:{r:32,val:50,hue:320},life:{r:30,val:0,hue:350}};
 const S={state:'title',t:0,stateT:0,camX:-CAM_OFF,score:0,pts:0,dist:0,lives:3,maxLives:3,level:1,combo:0,newBest:false,
  ball:{x:0,y:GROUND-R,vx:0,vy:0},elev:45,tgt:45,inv:0,free:1,wait:-1,queued:null,winOpen:false,ttg:99,squash:0,shake:0,flash:0,nextGen:900,
  walls:[],targets:[],trail:[],parts:[],rings:[],pops:[],chain:[]};
@@ -93,12 +93,12 @@ function addObstacle(x,lvl){const r=Math.random(),L=[];
  else{const gc=rnd(270,450),gap=Math.max(190,250-lvl*8),w=rnd(50,64);L.push(mk(x,0,w,gc-gap/2));L.push(mk(x,gc+gap/2,w,GROUND-(gc+gap/2)))}
  for(const w of L)S.walls.push(w);
  S.targets=S.targets.filter(t=>!L.some(w=>t.x>w.x-50&&t.x<w.x+w.w+50&&t.y>w.y0-w.amp-50&&t.y<w.y0+w.h+w.amp+50))}
-function addGems(gx){const e=rnd(25,70)*Math.PI/180,vx=V0*Math.cos(e),vy=V0*Math.sin(e),T=2*vy/G;
+function addGems(gx,heart){const e=rnd(25,70)*Math.PI/180,vx=V0*Math.cos(e),vy=V0*Math.sin(e),T=2*vy/G;
  const fr=[.2,.35,.5,.65,.8],special=Math.floor(rnd(0,5));
  fr.forEach((f,i)=>{const t=T*f,x=gx+vx*t,y=GROUND-R-(vy*t-.5*G*t*t);if(y<50||hitsRect(x,y,0,50))return;
-  let type='gem';if(i===special){const q=Math.random();type=q>.97&&S.lives<S.maxLives?'life':q>.7?'orb':q>.35?'star':'gem'}
+  let type='gem';if(i===special){if(heart)type='life';else{const q=Math.random();type=q>.7?'orb':q>.35?'star':'gem'}}
   const d=TYPES[type];S.targets.push({type,x,y,y0:y,r:d.r,val:d.val,hue:d.hue,ph:rnd(0,6.28),amp:type==='orb'?rnd(30,60):0,t:0})})}
-function genWorld(to){while(S.nextGen<to){const x=S.nextGen,lvl=1+Math.floor(x/LVL_LEN);if(Math.random()<Math.min(.7,.35+lvl*.07))addObstacle(x,lvl);addGems(x+rnd(120,300));S.nextGen=x+Math.max(520,rnd(700,900)-lvl*40)}}
+function genWorld(to){while(S.nextGen<to){const x=S.nextGen,lvl=1+Math.floor(x/LVL_LEN);if(Math.random()<Math.min(.7,.35+lvl*.07))addObstacle(x,lvl);const needHeart=S.lives<S.maxLives&&!S.targets.some(t=>t.type==='life')&&Math.random()<Math.min(.6,.25+.15*(S.maxLives-S.lives));addGems(x+rnd(120,300),needHeart);S.nextGen=x+Math.max(520,rnd(700,900)-lvl*40)}}
 
 function startGame(){audioInit();S.score=S.pts=S.dist=0;S.maxLives=S.lives=SET.lives;S.level=1;S.combo=0;S.newBest=false;S.inv=0;
  S.walls=[];S.targets=[];S.chain=[];S.trail=[];S.parts.length=0;S.rings.length=0;S.pops.length=0;
@@ -147,7 +147,7 @@ function respawn(){const b=S.ball;S.walls=S.walls.filter(w=>w.x+w.w<b.x-250||w.x
 
  b.y=GROUND-R;b.vx=0;b.vy=60;S.free=1;S.wait=-1;S.queued=null;S.winOpen=false;S.inv=1.6;S.state='run';S.stateT=0;S.trail=[]}
 function collect(t){S.combo++;const mult=S.combo;
- if(t.type==='life'){S.lives=Math.min(S.maxLives,S.lives+1);snd.life();pop(t.x,t.y-40,'+1 life',140,40);fx('life')}
+ if(t.type==='life'){if(S.lives<S.maxLives){S.lives++;pop(t.x,t.y-44,'+1 life',350,46);fx('life')}else{S.pts+=50;pop(t.x,t.y-44,'+50',350,40);fx('gem')}snd.life();S.flash=.25}
  else{const pts=t.val*mult;S.pts+=pts;snd.gem(S.combo);pop(t.x,t.y-36,'+'+pts+(mult>1?'  ×'+mult:''),t.hue,36+Math.min(mult,6)*3);fx('gem')}
  burst(t.x,t.y,t.hue,t.type==='orb'?30:18,300);ring(t.x,t.y,t.hue,90,.45);S.chain.push({x:t.x,y:t.y,life:1.2,h:t.hue})}
 
@@ -214,7 +214,7 @@ function drawWalls(){const pat=ctx.createPattern(stripe,'repeat');
   ctx.restore()}}
 function starPath(r){ctx.beginPath();for(let i=0;i<10;i++){const rr=i%2?r*.46:r,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath()}
 function heartPath(s){ctx.beginPath();ctx.moveTo(0,s*.35);ctx.bezierCurveTo(-s*1.1,-s*.35,-s*.55,-s*1.05,0,-s*.45);ctx.bezierCurveTo(s*.55,-s*1.05,s*1.1,-s*.35,0,s*.35);ctx.closePath()}
-function drawTargets(){for(const t of S.targets){if(t.x>S.camX+VW+100||t.x<S.camX-100)continue;const s=(1+.07*Math.sin(S.t*5+t.ph));
+function drawTargets(){for(const t of S.targets){if(t.x>S.camX+VW+100||t.x<S.camX-100)continue;const s=(1+.07*Math.sin(S.t*5+t.ph))*(t.type==='life'?1+.14*Math.max(0,Math.sin(S.t*7)):1);
  ctx.save();ctx.translate(t.x,t.y);
  ctx.globalCompositeOperation='lighter';glow(0,0,t.r*2.7*s,t.hue,.8);ctx.globalCompositeOperation='source-over';ctx.scale(s,s);
  const r=t.r,H1=t.hue;
@@ -225,7 +225,7 @@ function drawTargets(){for(const t of S.targets){if(t.x>S.camX+VW+100||t.x<S.cam
  else if(t.type==='star'){ctx.rotate(S.t*.8+t.ph);const g=ctx.createRadialGradient(0,0,2,0,0,r);g.addColorStop(0,'#fff6c8');g.addColorStop(1,`hsl(${H1},100%,55%)`);ctx.fillStyle=g;starPath(r);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.stroke()}
  else if(t.type==='orb'){const g=ctx.createRadialGradient(-r*.3,-r*.3,2,0,0,r);g.addColorStop(0,'#ffe3f6');g.addColorStop(.5,`hsl(${H1},100%,68%)`);g.addColorStop(1,`hsl(${H1},90%,42%)`);
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,r*1.45,r*.5,S.t*1.5,0,6.283);ctx.stroke()}
- else{const g=ctx.createRadialGradient(0,-r*.3,2,0,0,r*1.2);g.addColorStop(0,'#d8ffe6');g.addColorStop(1,`hsl(${H1},85%,45%)`);ctx.fillStyle=g;heartPath(r*.95);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.stroke()}
+ else{const g=ctx.createRadialGradient(0,-r*.3,2,0,0,r*1.2);g.addColorStop(0,'#ffe3ea');g.addColorStop(.45,`hsl(${H1},100%,68%)`);g.addColorStop(1,`hsl(${H1},85%,48%)`);ctx.fillStyle=g;heartPath(r*1.35);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.stroke()}
  ctx.restore()}}
 function drawPreview(){if(!SET.guide||S.state!=='run')return;const b=S.ball,h=1/90;
  const o={x:b.x,y:b.y,vx:b.vx,vy:b.vy};let k=0;
