@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Aurora Bounce</title>
 <style>
 *{box-sizing:border-box}
@@ -10,6 +10,9 @@ html,body{margin:0;height:100%;background:#090626;color:#eef;font-family:system-
 button,select,input{font:inherit}
 button{background:#23195acc;color:#eef;border:1px solid #6a58c8;border-radius:10px;padding:8px 12px;backdrop-filter:blur(4px);cursor:pointer}
 button:active{background:#3a2c8a}
+@media (max-width:900px){#tools{gap:4px}#tools button{padding:6px 8px;font-size:13px}}
+#toast{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;background:#150d3af5;border:1px solid #6a58c8;border-radius:12px;padding:10px 14px;font-size:14px;text-align:center;z-index:5}
+#toast[hidden]{display:none}
 .panel{position:fixed;left:50%;top:56px;transform:translateX(-50%);width:min(440px,94vw);background:#150d3af0;border:1px solid #6a58c8;border-radius:14px;padding:14px;font-size:14px;max-height:80vh;overflow:auto}
 .panel[hidden]{display:none}
 .panel h3{margin:0 0 8px;font-size:16px}
@@ -20,7 +23,8 @@ button:active{background:#3a2c8a}
 .small{color:#a9a3d8;font-size:12px;line-height:1.45}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="tools"><button id="bph">📱 Phone</button><button id="bsn">🔊</button><button id="bst">⚙︎ Settings</button><button id="bnew">New game</button></div>
+<div id="toast" hidden></div>
+<div id="tools"><button id="bph">📱 Phone</button><button id="bti">📲 Tilt: off</button><button id="bfs">⛶</button><button id="bsn">🔊</button><button id="bst">⚙︎ Settings</button><button id="bnew">New game</button></div>
 
 <div class="panel" id="pph" hidden>
  <h3>📱 Phone controller</h3>
@@ -28,7 +32,7 @@ button:active{background:#3a2c8a}
  <button id="cto">Open room</button>
  <div class="small" id="ctt" style="margin-top:8px">Pick a room name and open it, then open the link below on the phone.</div>
  <code id="ctu"></code>
- <div class="small" style="margin-top:8px">Keep bounce-controller.html in the same folder as this file. Without a phone: move the mouse up and down (or use ↑/↓) to set the launch angle, click or press Space to hit.</div>
+ <div class="small" style="margin-top:8px">Playing on the phone itself? Skip this and use 📲 Tilt instead. Keep bounce-controller.html in the same folder as this file. Without a phone: move the mouse up and down (or use ↑/↓) to set the launch angle, click or press Space to hit.</div>
 </div>
 
 <div class="panel" id="pst" hidden>
@@ -37,8 +41,9 @@ button:active{background:#3a2c8a}
  <label>Aim guide <select id="sGuide"><option value="0">Off</option><option value="1">Arc only</option><option value="2">Arc + crash warning</option></select></label>
  <label>Hitting <select id="sHit"><option value="0">Swing the phone</option><option value="1">Automatic (practice)</option></select></label>
  <label>Swing timing window <select id="sWin"><option value="0.55">Easy</option><option value="0.4">Normal</option><option value="0.25">Hard</option></select></label>
+ <label>Flip tilt direction <select id="sFlip"><option value="0">No</option><option value="1">Yes</option></select></label>
  <label>Lives <select id="sLives"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select></label>
-  <div class="small">Sensitivity: how much the launch angle changes per degree of phone tilt. Swing timing window: how long before the ball lands a swing still counts. Hitting and Lives apply from the next new game.</div>
+  <div class="small">Sensitivity: how much the launch angle changes per degree of phone tilt. Tilt (playing on one phone): rotate the phone like a steering wheel to set the angle, tap the screen to hit. Swing timing window: how long before the ball lands a swing still counts. Hitting and Lives apply from the next new game.</div>
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -52,7 +57,7 @@ let SC=1,OX=0,OY=0,DPR=1;
 function resize(){DPR=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*DPR;cv.height=innerHeight*DPR;SC=Math.min(innerWidth/VW,innerHeight/VH);OX=(innerWidth-VW*SC)/2;OY=(innerHeight-VH*SC)/2}
 addEventListener('resize',resize);resize();
 
-const SET={gain:1.3,guide:1,lives:3,snd:1,hit:0,win:.4};
+const SET={gain:1.3,guide:1,lives:3,snd:1,hit:0,win:.4,flip:0,tilt:0};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('ab2-set')||'{}'))}catch(e){}
 const saveSet=()=>{try{localStorage.setItem('ab2-set',JSON.stringify(SET))}catch(e){}};
 let BEST=0;try{BEST=+localStorage.getItem('ab2-best')||0}catch(e){}
@@ -134,7 +139,7 @@ function launchBall(elev,q){const b=S.ball,e=elev*Math.PI/180;
  else fx('hop')}
 function swing(e,local){
  if(S.state==='title'||S.state==='over'){tryStart();return}
- if(S.state==='neutral'){if(local)beginCountdown();return}
+ if(S.state==='neutral'){if(local){if(TILT.on&&TILT.got){TILT.neu=TILT.raw;TILT.ang=0;S.tgt=45}beginCountdown()}return}
  if(S.state!=='run')return;const b=S.ball;
  if(S.wait>=0){launchBall(e,quality(S.wait));return}
  if(S.queued)return;
@@ -282,7 +287,7 @@ function drawHUD(){ctx.textBaseline='middle';ctx.textAlign='left';
  ctx.font=`700 22px ${FONT}`;ctx.fillStyle='#cfd6ff';ctx.fillText(Math.floor(S.dist)+' m   ·   Level '+S.level,30,152);
  ctx.fillStyle='rgba(207,214,255,.7)';ctx.font=`600 20px ${FONT}`;ctx.fillText('Best '+BEST,30,182);
  if(S.state==='run'&&S.combo>=2){ctx.textAlign='center';ctx.font=`800 ${44+Math.min(S.combo,8)*4}px ${FONT}`;ctx.fillStyle=`hsl(${(45+S.combo*50)%360},100%,72%)`;ctx.strokeStyle='rgba(10,5,40,.7)';ctx.lineWidth=7;ctx.strokeText('×'+S.combo+' chain',VW/2,70);ctx.fillText('×'+S.combo+' chain',VW/2,70)}
- if(S.state==='run'&&!SET.hit&&!S.free&&S.ttg<=SET.win&&!S.queued){ctx.textAlign='center';ctx.globalAlpha=.7+.3*Math.sin(S.t*18);ctx.font=`800 46px ${FONT}`;ctx.lineWidth=7;ctx.strokeStyle='rgba(10,5,40,.7)';ctx.strokeText('Swing up!',VW/2,250);ctx.fillStyle='#7dffd9';ctx.fillText('Swing up!',VW/2,250);ctx.globalAlpha=1}
+ if(S.state==='run'&&!SET.hit&&!S.free&&S.ttg<=SET.win&&!S.queued){ctx.textAlign='center';ctx.globalAlpha=.7+.3*Math.sin(S.t*18);ctx.font=`800 46px ${FONT}`;ctx.lineWidth=7;ctx.strokeStyle='rgba(10,5,40,.7)';const cue=TILT.on&&!phoneCount()?'Tap!':'Swing up!';ctx.strokeText(cue,VW/2,250);ctx.fillStyle='#7dffd9';ctx.fillText(cue,VW/2,250);ctx.globalAlpha=1}
  if(S.state!=='title')drawGauge()}
 function gradText(s,x,y,size){ctx.font=`800 ${size}px ${FONT}`;ctx.textAlign='center';const w=ctx.measureText(s).width,g=ctx.createLinearGradient(x-w/2,0,x+w/2,0);
  g.addColorStop(0,'#2ef2c2');g.addColorStop(.5,'#9d8cff');g.addColorStop(1,'#ff7ab6');ctx.lineWidth=10;ctx.lineJoin='round';ctx.strokeStyle='rgba(10,5,40,.6)';ctx.strokeText(s,x,y);ctx.fillStyle=g;ctx.fillText(s,x,y)}
@@ -293,7 +298,7 @@ function drawOverlay(){
 
  if(S.state==='neutral'||S.state==='count'){ctx.fillStyle='rgba(8,4,30,.5)';ctx.fillRect(-2000,-2000,VW+4000,VH+4000);ctx.textBaseline='middle'}
  if(S.state==='neutral'){gradText('Get ready',VW/2,170,84);line('Hold your phone in the position that feels neutral.',290,34);
-  line(phoneCount()?'Then tap Set neutral on the phone.':'Then press Space or click.',340,34,'#7dffd9');
+  line(phoneCount()?'Then tap Set neutral on the phone.':TILT.on?'Then tap the screen.':'Then press Space or click.',340,34,'#7dffd9');
   line('The angle you hold now becomes a 45° launch.',420,26,'#a9a3d8');
   ctx.globalAlpha=.6+.4*Math.sin(S.t*4);line(phoneCount()?'Waiting for Set neutral…':'Waiting for you…',500,30,'#e8fff8');ctx.globalAlpha=1}
  if(S.state==='count'){const n=Math.max(1,Math.ceil(S.cd-1e-6)),f=1-(S.cd-Math.floor(S.cd-1e-6)-0),k=(S.cd%1)||1;
@@ -302,13 +307,13 @@ function drawOverlay(){
   const gr=ctx.createLinearGradient(0,-100,0,100);gr.addColorStop(0,'#2ef2c2');gr.addColorStop(1,'#ff7ab6');ctx.fillStyle=gr;ctx.fillText(n,0,0);ctx.restore();ctx.globalAlpha=1;
   line('Launch angle '+Math.round(S.elev)+'°',520,28,'#cfd6ff')}
  if(S.state==='title'){gradText('Aurora Bounce',VW/2,190,96);
-  line('Hold the phone at the angle you want.',300);line('Swing it up sharply as the ball lands to hit it forward.',344);
+  if(TILT.on&&!phoneCount()){line('Rotate the phone like a steering wheel to set the angle.',300);line('Tap the screen as the ball lands to hit it forward.',344)}else{line('Hold the phone at the angle you want.',300);line('Swing it up sharply as the ball lands to hit it forward.',344)}
   line('Gems add points. Red slabs cost a life.',388,28,'#ff9db1');
-  ctx.globalAlpha=.6+.4*Math.sin(S.t*4);line('Swing the phone, or press Start / Space / click',500,34,'#e8fff8');ctx.globalAlpha=1;
-  line(phoneCount()?'📱 Phone connected':'Open 📱 Phone (top right) to connect your controller',560,24,phoneCount()?'#7dffd9':'#a9a3d8')}
+  ctx.globalAlpha=.6+.4*Math.sin(S.t*4);line(TILT.on&&!phoneCount()?'Tap the screen to start':'Swing the phone, or press Start / Space / click',500,34,'#e8fff8');ctx.globalAlpha=1;
+  line(phoneCount()?'📱 Phone connected':TILT.on?'📲 Tilt mode on: rotate this phone to aim, tap the screen to hit':'Open 📱 Phone to use a phone as controller, or 📲 Tilt to play on this phone',560,24,phoneCount()||TILT.on?'#7dffd9':'#a9a3d8')}
  if(S.state==='over'){gradText('Run over',VW/2,230,92);line(Math.floor(S.dist)+' m  ·  Score '+S.score,340,52,'#fff');
   if(S.newBest)line('New best!',410,40,'#ffd24a');else line('Best '+BEST,410,34);
-  ctx.globalAlpha=S.stateT>.8?.6+.4*Math.sin(S.t*4):.25;line('Swing the phone, or press Space / click to play again',510,32,'#e8fff8');ctx.globalAlpha=1}}
+  ctx.globalAlpha=S.stateT>.8?.6+.4*Math.sin(S.t*4):.25;line(TILT.on&&!phoneCount()?'Tap the screen to play again':'Swing the phone, or press Space / click to play again',510,32,'#e8fff8');ctx.globalAlpha=1}}
 function draw(){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';drawBackdrop();
  const sh=S.shake,jx=sh?rnd(-sh,sh):0,jy=sh?rnd(-sh,sh):0;
  ctx.setTransform(DPR*SC,0,0,DPR*SC,DPR*(OX+jx*SC),DPR*(OY+jy*SC));
@@ -325,14 +330,40 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==
  else if(e.key==='ArrowDown'||e.key==='ArrowRight'||e.key==='s'||e.key==='d')keys.d=1;
  else if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)swing(S.tgt,true)}});
 addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='ArrowLeft'||e.key==='w'||e.key==='a')keys.u=0;if(e.key==='ArrowDown'||e.key==='ArrowRight'||e.key==='s'||e.key==='d')keys.d=0});
-const aimFromY=y=>{if(phoneCount())return;S.tgt=clamp(EMAX-(y/innerHeight)*(EMAX-EMIN),EMIN,EMAX)};
-cv.addEventListener('pointerdown',e=>{audioInit();aimFromY(e.clientY);swing(S.tgt,true)});
+const aimFromY=y=>{if(phoneCount()||TILT.on)return;S.tgt=clamp(EMAX-(y/innerHeight)*(EMAX-EMIN),EMIN,EMAX)};
+cv.addEventListener('pointerdown',e=>{audioInit();if(TILT.pending){TILT.pending=false;tiltEnable()}
+ if(TILT.on&&!phoneCount()){swing(tgtBefore(120),true);return}
+ aimFromY(e.clientY);swing(S.tgt,true)});
 cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)aimFromY(e.clientY)});
+
+
+/* ---------- playing on one phone: motion sensor sets the angle, touch hits ---------- */
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const TILT={on:false,raw:0,neu:0,ang:0,got:false,hist:[],pending:false,wl:null};
+const wrapD=d=>((d+540)%360)-180;
+let toastT=0;function toast(m,ms=4500){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},ms)}
+function onTilt(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null||a.y==null)return;const sg=isIOS?-1:1,ax=a.x*sg,ay=a.y*sg;
+ if(Math.hypot(ax,ay)<2.5)return; // phone lying flat: no usable in-plane angle
+ TILT.raw=Math.atan2(-ax,ay)*180/Math.PI;if(!TILT.got){TILT.got=true;TILT.neu=TILT.raw}
+ const rel=wrapD(TILT.raw-TILT.neu)*(SET.flip?-1:1);TILT.ang+=(rel-TILT.ang)*.35;
+ if(phoneCount())return;
+ S.tgt=clamp(45-TILT.ang*SET.gain*.5,EMIN,EMAX);
+ const n=performance.now();TILT.hist.push({t:n,v:S.tgt});while(TILT.hist.length&&n-TILT.hist[0].t>600)TILT.hist.shift()}
+const tgtBefore=ms=>{const t=performance.now()-ms;for(let i=TILT.hist.length-1;i>=0;i--)if(TILT.hist[i].t<=t)return TILT.hist[i].v;return S.tgt};
+const tiltLabel=()=>{$('bti').textContent='📲 Tilt: '+(TILT.on?'on':'off')};
+async function tiltEnable(){audioInit();
+ if(typeof DeviceMotionEvent==='undefined'){toast('This device has no motion sensor support.');return}
+ if(typeof DeviceMotionEvent.requestPermission==='function'){try{const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'&&isIOS){toast('Motion access was denied. Allow it in the browser settings and try again.');return}}catch(e){if(isIOS){toast('Could not get motion access: '+e);return}}}
+ addEventListener('devicemotion',onTilt);TILT.on=true;TILT.got=false;TILT.ang=0;SET.tilt=1;saveSet();tiltLabel();
+ try{if(navigator.wakeLock)TILT.wl=await navigator.wakeLock.request('screen')}catch(e){}
+ setTimeout(()=>{if(TILT.on&&!TILT.got)toast('No motion data yet. Some phones only allow motion sensors on https pages. Hold the phone upright (screen facing you) and rotate it like a steering wheel.',7000)},1800)}
+function tiltDisable(){removeEventListener('devicemotion',onTilt);TILT.on=false;SET.tilt=0;saveSet();tiltLabel();try{TILT.wl&&TILT.wl.release()}catch(e){}}
+function localBuzz(k){if(!TILT.on||!navigator.vibrate)return;const p={perfect:55,good:35,gem:12,life:[20,30,20],wall:[90,40,140],miss:[60,30,60],level:[20,30,20,30,40],over:[200],c3:15,c2:15,c1:15,go:[20,30,40],neutral:30}[k];if(p)navigator.vibrate(p)}
 
 /* ---------- phone link (same PeerJS room pattern as the bowling game) ---------- */
 const CTP={peer:null,conns:[]};
 const toPhones=m=>{const s=typeof m==='string'?m:JSON.stringify(m);for(const k of CTP.conns)if(k.c.open)try{k.c.send(s)}catch(e){}};
-const fx=k=>toPhones({t:'fx',k});
+const fx=k=>{toPhones({t:'fx',k});localBuzz(k)};
 let lastSt='';setInterval(()=>{const j=JSON.stringify({t:'st',s:S.score,l:S.lives,lv:S.level,st:S.state,e:Math.round(S.elev)});if(j!==lastSt){lastSt=j;toPhones(j)}},200);
 const ctlStat=t=>{$('ctt').textContent=t};
 function refreshStat(){const n=phoneCount();ctlStat(n?'\u{1F4F1} '+n+' phone'+(n>1?'s':'')+' connected':'Waiting for the phone. Enter the room name there.')}
@@ -367,6 +398,10 @@ $('sGain').value=SET.gain;$('sGuide').value=String(SET.guide);$('sLives').value=
 $('sGain').oninput=e=>{SET.gain=+e.target.value;saveSet()};
 $('sGuide').onchange=e=>{SET.guide=+e.target.value;saveSet()};
 $('sLives').onchange=e=>{SET.lives=+e.target.value;saveSet()};
+$('sFlip').value=String(SET.flip);$('sFlip').onchange=e=>{SET.flip=+e.target.value;saveSet()};
+$('bti').onclick=()=>{$('bti').blur();TILT.on?tiltDisable():tiltEnable()};
+$('bfs').onclick=async()=>{$('bfs').blur();try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.documentElement.requestFullscreen();try{await screen.orientation.lock('landscape')}catch(e){}}}catch(e){toast('Fullscreen is not available here. On iPhone, add the page to the Home Screen instead.')}};
+if(SET.tilt){if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')TILT.pending=true;else tiltEnable()}
 
 S.maxLives=S.lives=SET.lives;
 requestAnimationFrame(loop);
